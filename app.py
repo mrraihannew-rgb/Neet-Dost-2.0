@@ -1,112 +1,51 @@
+import os
 import streamlit as st
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
 
-st.set_page_config(
-    page_title="Neet Dost 2.0",
-    page_icon="🎓",
-    layout="centered"
-)
+load_dotenv()
 
-st.markdown("""
-<style>
-.stApp {
-    background: #101827;
-    color: white;
-}
-h1, h2, h3, p, label {
-    color: white !important;
-}
-.stChatMessage {
-    background: #1d293b;
-    border-radius: 12px;
-}
-</style>
-""", unsafe_allow_html=True)
+st.set_page_config(page_title="Neet-Dost 2.0", page_icon="🩺")
+st.title("Neet-Dost 2.0")
 
-st.title("🎓 Neet Dost 2.0")
-st.caption("Your personal NEET study companion")
+api_key = os.getenv("GEMINI_API_KEY") or st.secrets.get("GEMINI_API_KEY")
+if not api_key:
+    st.error("Missing GEMINI_API_KEY. Add it to your environment or Streamlit secrets.")
+    st.stop()
 
-subject = st.selectbox(
-    "Choose your subject",
-    ["Biology", "Physics", "Chemistry"]
-)
+if "client" not in st.session_state:
+    st.session_state.client = genai.Client(api_key=api_key)
 
-mode = st.selectbox(
-    "Choose your study mode",
-    ["Ask Doubt", "Quick Revision", "NEET MCQ"]
-)
-
-st.divider()
+if "chat" not in st.session_state:
+    st.session_state.chat = st.session_state.client.chats.create(
+        model="gemini-4-neon",
+        config=types.GenerateContentConfig(
+            system_instruction=(
+                "You are Neet-Dost, a clear, encouraging NEET study assistant. "
+                "Explain concepts step by step, stay accurate to NCERT fundamentals, "
+                "and keep explanations structured for quick revision."
+            ),
+            temperature=0.4,
+        ),
+    )
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-if mode == "NEET MCQ":
-    questions = {
-        "Biology": (
-            "Which organelle is known as the powerhouse of the cell?",
-            ["Ribosome", "Mitochondria", "Golgi body", "Nucleus"],
-            1,
-            "Mitochondria produce most cellular ATP."
-        ),
-        "Physics": (
-            "What is the SI unit of force?",
-            ["Joule", "Watt", "Newton", "Pascal"],
-            2,
-            "The SI unit of force is Newton."
-        ),
-        "Chemistry": (
-            "What is the atomic number of oxygen?",
-            ["6", "7", "8", "16"],
-            2,
-            "Oxygen has atomic number 8."
-        )
-    }
+for msg in st.session_state.messages:
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
 
-    q, options, answer, explanation = questions[subject]
+if prompt := st.chat_input("Ask a NEET doubt, NCERT concept, or practice question..."):
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
 
-    st.subheader("📝 Practice Question")
-    st.write(q)
+    with st.chat_message("assistant"):
+        with st.spinner("Thinking..."):
+            response = st.session_state.chat.send_message(prompt)
+            reply = response.text or "No response returned."
+            st.markdown(reply)
 
-    choice = st.radio("Select your answer", options)
-
-    if st.button("Submit Answer"):
-        if options.index(choice) == answer:
-            st.success("Correct! +4 marks 🎉")
-        else:
-            st.error("Incorrect! -1 mark")
-        st.info(explanation)
-
-else:
-    st.subheader("💬 Ask Neet Dost")
-
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            st.write(message["content"])
-
-    prompt = st.chat_input("Ask your NEET question...")
-
-    if prompt:
-        st.session_state.messages.append(
-            {"role": "user", "content": prompt}
-        )
-
-        with st.chat_message("user"):
-            st.write(prompt)
-
-        response = (
-            f"Welcome to Neet Dost 2.0!\n\n"
-            f"Subject: {subject}\n\n"
-            f"Your question: {prompt}\n\n"
-            "This is the starter demo. The real AI model "
-            "will be connected in our next development stage."
-        )
-
-        st.session_state.messages.append(
-            {"role": "assistant", "content": response}
-        )
-
-        with st.chat_message("assistant"):
-            st.write(response)
-
-st.divider()
-st.caption("Made for NEET aspirants | Neet Dost 2.0")
+    st.session_state.messages.append({"role": "assistant", "content": reply})
